@@ -4,6 +4,35 @@ const editor = document.querySelector('#quiz-editor')
 const message = document.querySelector('#quiz-admin-message')
 let questions = []
 let posts = []
+const quizAxes = [
+  ['時間', 'N 眼前先安頓', 'F 等一個未來'],
+  ['價值', 'H 留住家的感覺', 'V 算清資產價值'],
+  ['主導', 'O 自己掌舵', 'E 找專業隊友'],
+  ['步調', 'Q 查清楚再走', 'G 邊協作邊前進']
+]
+const resultNames = {
+  NHOQ:'街角守護員', NHOG:'巷口行動派', NHEQ:'老屋鑑識官', NHEG:'街坊協調家',
+  NVOQ:'精算掌舵手', NVOG:'現場開路者', NVEQ:'風險計算師', NVEG:'務實推進家',
+  FHOQ:'記憶築夢人', FHOG:'未來造家者', FHEQ:'藍圖把關者', FHEG:'溫柔築屋師',
+  FVOQ:'長線布局家', FVOG:'機會開拓者', FVEQ:'審慎規劃師', FVEG:'新城實踐家'
+}
+const resultMap = document.querySelector('#quiz-result-map')
+resultMap.replaceChildren(...Object.entries(resultNames).map(([code, name], index) => {
+  const row = document.createElement('div')
+  const cat = document.createElement('div')
+  cat.className = 'quiz-cat-sprite quiz-admin-cat'
+  cat.style.backgroundPosition = `${(index % 4) * 100 / 3}% ${Math.floor(index / 4) * 100 / 3}%`
+  cat.setAttribute('role', 'img')
+  cat.setAttribute('aria-label', `${name}的貓咪插圖`)
+  const label = document.createElement('span')
+  label.textContent = `${code} · ${name}`
+  row.append(cat, label)
+  return row
+}))
+function updateAxisHint() {
+  const [title, left, right] = quizAxes[Number(field('axis').value)]
+  document.querySelector('#quiz-axis-hint').textContent = `這題測「${title}」：選 A → ${left}，選 B → ${right}。單題只記 1 票，不會直接決定最終類型`
+}
 
 function notice(text) { message.textContent = text }
 function field(name) { return editor.elements.namedItem(name) }
@@ -11,6 +40,7 @@ function reset() {
   editor.reset()
   field('id').value = ''
   field('axis').value = '0'
+  updateAxisHint()
   editor.querySelector('h2').textContent = '新增情境題'
 }
 function openQuestion(q) {
@@ -20,6 +50,7 @@ function openQuestion(q) {
   field('title').value = q.title
   field('context').value = q.context
   field('axis').value = q.axis
+  updateAxisHint()
   field('option_a').value = q.options[0]
   field('option_b').value = q.options[1]
   field('source_url').value = q.source_url || ''
@@ -67,6 +98,7 @@ field('source').addEventListener('change', () => {
   const post = posts.find(item => item.post_id === field('source').value)
   if (post) field('source_url').value = post.original_permalink || ''
 })
+field('axis').addEventListener('change', updateAxisHint)
 document.querySelector('#new-question').addEventListener('click', reset)
 editor.addEventListener('submit', async event => {
   event.preventDefault()

@@ -21,13 +21,13 @@
     <main class="quiz-page">
       <section id="quiz-start" class="quiz-screen quiz-intro" aria-labelledby="quiz-page-title">
         <span class="quiz-kicker">THE HOUSEOWNER FILE / 001</span>
-        <div class="quiz-intro-grid"><div>
+        <div class="quiz-intro-grid"><div class="quiz-intro-copy">
           <h1 id="quiz-page-title">你是哪一種<br><em>都更屋主</em>？</h1>
           <p>如果某天建商按了門鈴，鄰居也開始敲門，你會先問幾坪、先看合約，還是先擔心家裡的貓要住哪？</p>
           <p>12 道選擇題，走一趟都更的平行宇宙，看看你最想守住的到底是什麼</p>
-          <button class="quiz-primary" id="start-quiz" type="button">我要進場 ↗</button>
-          <span class="quiz-time">約 4 分鐘 · 不用登入 · 不收集答案</span>
-        </div><div class="quiz-intro-art" aria-hidden="true"><span>⌂</span><strong>?</strong><i>✳</i></div></div>
+          <div class="quiz-intro-action"><button class="quiz-primary" id="start-quiz" type="button">我要進場 ↗</button>
+          <span class="quiz-time">約 4 分鐘 · 不用登入 · 不收集答案</span></div>
+        </div><div class="quiz-intro-art" aria-hidden="true"><div class="quiz-cat-sprite quiz-intro-cat"></div><span class="quiz-intro-art-caption">十六種屋主，十六種想守住的事</span></div></div>
         <p class="quiz-disclaimer">這是從更好拾光故事延伸的互動測驗，結果描述情境下的偏好，不是心理診斷，也不是都更決策建議</p>
       </section>
       <section id="quiz-question" class="quiz-screen" hidden aria-labelledby="question-title">
@@ -43,7 +43,7 @@
         <div class="result-top"><span class="quiz-kicker">YOUR HOUSEOWNER FILE</span><button id="restart-quiz" class="quiz-back" type="button">再玩一次 ↺</button></div>
         <div class="result-card" id="result-card">
           <span class="result-stamp">更好拾光 · 屋主觀察檔案</span>
-          <div class="result-symbol" aria-hidden="true">⌂</div>
+          <div id="result-cat" class="quiz-cat-sprite result-cat" role="img" aria-label="屋主性格貓咪插圖"></div>
           <p class="result-code" id="result-code"></p>
           <h1 id="result-title" tabindex="-1"></h1>
           <p id="result-tagline" class="result-tagline"></p>

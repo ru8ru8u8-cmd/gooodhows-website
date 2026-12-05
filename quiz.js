@@ -27,6 +27,7 @@ const names = {
   FHOQ: '記憶築夢人', FHOG: '未來造家者', FHEQ: '藍圖把關者', FHEG: '溫柔築屋師',
   FVOQ: '長線布局家', FVOG: '機會開拓者', FVEQ: '審慎規劃師', FVEG: '新城實踐家'
 }
+const resultOrder = Object.keys(names)
 
 const stories = {
   1: ['八年等待', 'Dc-LuTrFK8w'], 2: ['店面與頂加', 'DdAwjyiEe8c'],
@@ -85,7 +86,7 @@ function newRound() {
 
 function show(screen) {
   for (const [key, node] of Object.entries({ start: ui.start, question: ui.question, result: ui.result })) node.hidden = key !== screen
-  window.scrollTo({ top: 0, behavior: 'instant' })
+  if (screen !== 'question') window.scrollTo({ top: 0, behavior: 'instant' })
 }
 
 function renderQuestion() {
@@ -108,9 +109,14 @@ function renderQuestion() {
     button.append(number, copy)
     button.addEventListener('click', () => {
       answers[current] = answer
-      if (current < questions.length - 1) { current++; renderQuestion() }
-      else renderResult(getCode())
+      if (current < questions.length - 1) {
+        current++
+        renderQuestion()
+        document.querySelector('#question-scene').scrollIntoView({ block: 'start', behavior: 'instant' })
+      } else renderResult(getCode())
     })
+    button.setAttribute('aria-pressed', String(answers[current] === answer))
+    button.classList.toggle('selected', answers[current] === answer)
     return button
   }))
   document.querySelector('#previous-question').textContent = current ? '← 上一題' : '← 回到起點'
@@ -131,6 +137,10 @@ function renderResult(code) {
   const values = axes.map((axis, i) => axis.labels[selected[i]])
   document.querySelector('#result-code').textContent = code + ' / HOUSEOWNER TYPE'
   document.querySelector('#result-title').textContent = names[code]
+  const catIndex = resultOrder.indexOf(code)
+  const cat = document.querySelector('#result-cat')
+  cat.style.backgroundPosition = `${(catIndex % 4) * 100 / 3}% ${Math.floor(catIndex / 4) * 100 / 3}%`
+  cat.setAttribute('aria-label',`${names[code]}的貓咪插圖`)
   document.querySelector('#result-tagline').textContent = '你最在意：' + values[0] + '，' + values[1]
   document.querySelector('#result-description').textContent = '你的選擇像一位' + names[code] + '：' + axes.map((axis, i) => axis.descriptions[selected[i]]).join('；')
   const axisRoot = document.querySelector('#result-axes')

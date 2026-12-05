@@ -5,60 +5,41 @@ const loginPanel=document.querySelector('#login-panel')
 const dashboard=document.querySelector('#dashboard')
 const editor=document.querySelector('#editor-form')
 let drafts=[],publications=new Map(),selected=null
-let blocks=[]
-const categories=['房子與人','都更現場','都更白話說','產業觀察']
-
-const blockNames={paragraph:'段落',heading:'小標題',quote:'引言',image:'圖片',divider:'分隔線'}
-function syncBlocks(){
-  field('body').value=StoryBlocks.serialize(blocks)
-  StoryBlocks.render(blocks,document.querySelector('#story-preview-body'))
+let articleEditor=null
+let editorLoad=Promise.resolve()
+let editorFailure=null
+const editorStatus=document.querySelector('#editor-status')
+let articleEditorRoot=document.querySelector('#writing-editor')
+async function uploadArticleImage(file){
+  const extensions={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif'}
+  if(!extensions[file?.type]||file.size>8*1024*1024)throw new Error('請使用 JPG、PNG、WebP 或 GIF，圖片不得超過 8 MB')
+  const path=`articles/${crypto.randomUUID()}.${extensions[file.type]}`
+  const {error}=await db.storage.from('website-images').upload(path,file,{contentType:file.type,upsert:false})
+  if(error)throw new Error(`圖片上傳失敗：${error.message}`)
+  return db.storage.from('website-images').getPublicUrl(path).data.publicUrl
 }
-function renderBlockEditor(focusIndex=-1){
-  const list=document.querySelector('#story-block-list');list.replaceChildren()
-  blocks.forEach((block,index)=>{
-    const card=document.createElement('section');card.className='editor-block'
-    const header=document.createElement('div');header.className='editor-block-toolbar'
-    const label=document.createElement('strong');label.textContent=`${String(index+1).padStart(2,'0')} · ${blockNames[block.type]}`
-    const controls=document.createElement('div')
-    for(const [name,icon,disabled,handler] of [
-      ['上移','↑',index===0,()=>{[blocks[index-1],blocks[index]]=[blocks[index],blocks[index-1]];renderBlockEditor(index-1)}],
-      ['下移','↓',index===blocks.length-1,()=>{[blocks[index+1],blocks[index]]=[blocks[index],blocks[index+1]];renderBlockEditor(index+1)}],
-      ['刪除','×',false,()=>{blocks.splice(index,1);renderBlockEditor()}]
-    ]){const button=document.createElement('button');button.type='button';button.textContent=icon;button.title=name;button.setAttribute('aria-label',`${name}${blockNames[block.type]}`);button.disabled=disabled;button.addEventListener('click',handler);controls.append(button)}
-    header.append(label,controls);card.append(header)
-    const input=(key,tag,placeholder)=>{const el=document.createElement(tag);el.value=block[key]||'';el.placeholder=placeholder;el.setAttribute('aria-label',`${blockNames[block.type]}${key==='caption'?'說明':''}`);el.addEventListener('input',()=>{block[key]=el.value;syncBlocks()});card.append(el);return el}
-    if(block.type==='image'){input('url','input','https:// 圖片網址').type='url';input('caption','input','圖片說明（選填）')}
-    else if(block.type==='divider'){const line=document.createElement('hr');card.append(line)}
-    else input('text',block.type==='paragraph'?'textarea':'input',({paragraph:'寫下這段故事…',heading:'這一段的小標題',quote:'值得停下來讀的一句話'})[block.type])
-    list.append(card)
-  })
-  syncBlocks()
-  if(focusIndex>=0)list.children[focusIndex]?.querySelector('textarea,input')?.focus()
+function loadEditorBody(raw){
+  editorStatus.textContent='正在載入文章內文…'
+  editorLoad=editorLoad.then(async()=>{
+    editorFailure=null
+    if(!articleEditor)articleEditor=GooodhowsEditor.createArticleEditor(articleEditorRoot,{uploadFile:uploadArticleImage,onChange:()=>{editorStatus.textContent='內文有未儲存的變更'}})
+    await articleEditor.ready
+    await articleEditor.setValue(StoryBlocks.toEditorInput(raw))
+    editorStatus.textContent='可直接編輯；輸入 / 新增區塊，選取文字可調整格式'
+  }).catch(error=>{editorFailure=error;editorStatus.textContent=`編輯器載入失敗：${error.message}`})
 }
-document.querySelectorAll('[data-add-block]').forEach(button=>button.addEventListener('click',()=>{
-  blocks.push({type:button.dataset.addBlock,text:'',url:'',caption:''});renderBlockEditor(blocks.length-1)
-}))
-
-function suggestCategory(text=''){
-  for(const rule of window.GOOODHOWS_EDITORIAL_RULES?.categories||[])if(rule.pattern.test(text))return rule.name
-  return '房子與人'
+async function collectEditorBody(){
+  await editorLoad
+  if(editorFailure)throw editorFailure
+  if(!articleEditor)throw new Error('請先選擇貼文')
+  const body=await articleEditor.getValue()
+  GooodhowsEditor.renderArticle(document.querySelector('#story-preview-body'),body)
+  field('body').value=body
+  return body
 }
-
-function researchSummary(draft){
-  const text=draft.original_text||''
-  const matches=(window.GOOODHOWS_EDITORIAL_RULES?.quizAxes||[]).filter(rule=>rule.pattern.test(text))
-  return `建議分類：${suggestCategory(text)}｜可能相關測驗面向：${matches.length?matches.map(rule=>`${rule.axis} ${rule.theme}`).join('、'):'尚無明確對應'}。這只是關鍵字提示，題目仍須另行審稿。`
-}
-
-document.querySelector('#apply-research').addEventListener('click',()=>{
-  if(!selected?.original_text?.trim()){show('這篇貼文沒有可帶入的原文');return}
-  if((field('title').value.trim()||blocks.some(block=>block.text?.trim()))&&!window.confirm('帶入原文會取代目前未儲存的標題與內文，確定繼續？'))return
-  const text=selected.original_text.trim()
-  const first=text.split(/[\n。！？!?]/).map(line=>line.trim()).find(Boolean)||''
-  field('title').value=first.slice(0,60)
-  field('category').value=suggestCategory(text)
-  blocks=StoryBlocks.parse(text);renderBlockEditor()
-  show('已帶入原文與研究分類，請編輯並確認後儲存；尚未發布')
+document.querySelector('#refresh-story-preview').addEventListener('click',async()=>{
+  try{await collectEditorBody();editorStatus.textContent='預覽已更新；內文尚未儲存'}
+  catch(error){editorStatus.textContent=`預覽失敗：${error.message}`}
 })
 
 function show(text){message.textContent=text}
@@ -77,27 +58,64 @@ async function load(){
   if(error||articleError){show('目前無法讀取待審資料');return}
   drafts=rows;publications=new Map(articles.map(item=>[item.post_id,item]))
   document.querySelector('#draft-count').textContent=`待審與草稿 · ${drafts.length} 篇`
-  const list=document.querySelector('#draft-list');list.replaceChildren()
-  drafts.forEach(draft=>{
-    const button=document.createElement('button');button.type='button'
-    button.className='draft-item';button.dataset.id=draft.post_id
-    const status=document.createElement('small');status.textContent=({pending:'待審',draft:'草稿',published:'已發布',unpublished:'已下架'})[draft.status]||draft.status
-    const title=document.createElement('strong');title.textContent=draft.title||draft.original_text?.slice(0,34)||'無文字貼文'
-    button.append(status,title);button.addEventListener('click',()=>openDraft(draft));list.append(button)
-  })
+  renderDraftList()
   show('選擇左側貼文，確認後再發布')
   if(selected){const item=drafts.find(d=>d.post_id===selected.post_id);if(item)openDraft(item)}
 }
 
+const filterIds=['draft-search','draft-status','draft-from','draft-to','draft-sort']
+function taiwanDate(value){
+  if(!value)return ''
+  const parts=new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(value))
+  const part=type=>parts.find(item=>item.type===type)?.value||''
+  return `${part('year')}-${part('month')}-${part('day')}`
+}
+function renderDraftList(){
+  const query=document.querySelector('#draft-search').value.trim().toLocaleLowerCase('zh-TW')
+  const status=document.querySelector('#draft-status').value
+  const from=document.querySelector('#draft-from').value
+  const to=document.querySelector('#draft-to').value
+  const sort=document.querySelector('#draft-sort').value
+  const matches=drafts.filter(draft=>{
+    const text=`${draft.title||''} ${draft.original_text||''}`.toLocaleLowerCase('zh-TW')
+    const day=taiwanDate(draft.threads_published_at)
+    return (!query||text.includes(query))&&(status==='all'||draft.status===status)&&(!from||day>=from)&&(!to||day<=to)
+  }).sort((a,b)=>{
+    if(sort==='views'||sort==='likes')return (b[sort]??-1)-(a[sort]??-1)||Date.parse(b.threads_published_at||0)-Date.parse(a.threads_published_at||0)
+    const difference=Date.parse(b.threads_published_at||0)-Date.parse(a.threads_published_at||0)
+    return sort==='oldest'?-difference:difference
+  })
+  document.querySelector('#draft-filter-count').textContent=`顯示 ${matches.length}／${drafts.length} 篇`
+  const list=document.querySelector('#draft-list');list.replaceChildren()
+  if(!matches.length){const empty=document.createElement('p');empty.className='draft-no-results';empty.textContent='沒有符合條件的貼文';list.append(empty);return}
+  matches.forEach(draft=>{
+    const button=document.createElement('button');button.type='button'
+    button.className='draft-item';button.dataset.id=draft.post_id
+    button.classList.toggle('selected',selected?.post_id===draft.post_id)
+    const state=document.createElement('small');state.textContent=({pending:'待審',draft:'草稿',published:'已發布',unpublished:'已下架'})[draft.status]||draft.status
+    const title=document.createElement('strong');title.textContent=draft.title||draft.original_text?.slice(0,70)||'無文字貼文'
+    const day=document.createElement('time');day.textContent=taiwanDate(draft.threads_published_at)||'日期未提供'
+    const metrics=document.createElement('span');metrics.className='draft-metrics'
+    const format=value=>value==null?'尚無數據':new Intl.NumberFormat('zh-TW').format(value)
+    metrics.textContent=`瀏覽 ${format(draft.views)}　♡ ${format(draft.likes)}`
+    if(draft.metrics_updated_at)metrics.title=`指標更新：${new Date(draft.metrics_updated_at).toLocaleString('zh-TW',{timeZone:'Asia/Taipei'})}`
+    button.append(state,title,day,metrics);button.addEventListener('click',()=>openDraft(draft));list.append(button)
+  })
+}
+filterIds.forEach(id=>document.querySelector(`#${id}`).addEventListener(id==='draft-search'?'input':'change',renderDraftList))
+document.querySelector('#draft-clear').addEventListener('click',()=>{
+  for(const id of filterIds)document.querySelector(`#${id}`).value=({'draft-status':'all','draft-sort':'newest'})[id]||''
+  renderDraftList()
+})
+
 function openDraft(draft){
   selected=draft;editor.hidden=false
-  document.querySelector('#research-summary').textContent=researchSummary(draft)
   document.querySelectorAll('.draft-item').forEach(button=>button.classList.toggle('selected',button.dataset.id===draft.post_id))
   field('post_id').value=draft.post_id
   field('title').value=draft.title||''
-  blocks=StoryBlocks.parse(draft.body||'');renderBlockEditor()
+  loadEditorBody(draft.body||'')
   field('image_url').value=draft.image_url||''
-  field('category').value=draft.category||suggestCategory(draft.original_text)
+  field('category').value=draft.category||''
   field('tags').value=(draft.tags||[]).join(', ')
   field('featured').checked=publications.get(draft.post_id)?.featured||false
   document.querySelector('#source-date').textContent=`Threads 發文時間 ${draft.threads_published_at?new Date(draft.threads_published_at).toLocaleString('zh-TW',{timeZone:'Asia/Taipei'}):'未知'}`
@@ -106,16 +124,17 @@ function openDraft(draft){
   document.querySelector('#unpublish-article').hidden=!publications.get(draft.post_id)?.visible
 }
 
-function values(){
+async function values(){
   if(!editor.reportValidity())return null
-  if(!blocks.some(block=>block.type==='image'?/^https?:\/\//i.test(block.url):block.text?.trim())){show('請先寫一段內文');return null}
-  if(blocks.some(block=>block.type==='image' && block.url && !/^https?:\/\//i.test(block.url))){show('圖片網址請使用 https:// 或 http://');return null}
-  syncBlocks()
+  let body
+  try{body=await collectEditorBody()}catch(error){show(`內文讀取失敗：${error.message}`);return null}
+  const visible=StoryBlocks.visibleText(body)
+  if(!visible&& !/<img\b/i.test(body)){show('請先寫一段內文');return null}
   return {post_id:selected.post_id,title:field('title').value.trim(),body:field('body').value.trim(),image_url:field('image_url').value.trim()||null,category:field('category').value,tags:field('tags').value.split(/[,，]/).map(s=>s.trim()).filter(Boolean),featured:field('featured').checked}
 }
 
 async function save(status='draft'){
-  const data=values();if(!data)return null
+  const data=await values();if(!data)return null
   const {error}=await db.from('website_drafts').update({...data,status,updated_at:new Date().toISOString()}).eq('post_id',data.post_id)
   if(error){show(`儲存失敗：${error.message}`);return null}
   show('草稿已儲存，公開文章尚未更改')
