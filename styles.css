@@ -154,6 +154,12 @@
 .article-editor{min-height:220px;border:1px solid #d7d6cd;border-radius:10px;background:#fafaf7;padding:16px 22px;margin-bottom:18px}
 .article-editor:focus-within{border-color:#647b69;box-shadow:0 0 0 2px #647b6922}
 .editor-status{font-size:12px;color:#6b706a;margin:0 0 10px}
+.cover-upload{margin:0 0 20px}
+.cover-upload label{margin-bottom:12px}
+.cover-upload input[type=file]{cursor:pointer}
+.cover-upload input[type=file]:disabled{cursor:wait;opacity:.6}
+.cover-upload #cover-upload-status{margin:0 0 14px}
+.cover-preview{display:block;width:min(100%,480px);max-height:320px;object-fit:cover;border-radius:10px;margin:8px 0 20px}
 .article-prose blockquote cite{display:block;margin-top:10px;font-size:12px;font-style:normal;font-weight:400}
 @media(max-width:600px){.article-editor{padding:10px 12px}}
 

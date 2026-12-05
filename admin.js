@@ -8,11 +8,12 @@ let drafts=[],publications=new Map(),selected=null
 let articleEditor=null
 let editorLoad=Promise.resolve()
 let editorFailure=null
+let coverUploading=false
 const editorStatus=document.querySelector('#editor-status')
 let articleEditorRoot=document.querySelector('#writing-editor')
 async function uploadArticleImage(file){
-  const extensions={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif'}
-  if(!extensions[file?.type]||file.size>8*1024*1024)throw new Error('請使用 JPG、PNG、WebP 或 GIF，圖片不得超過 8 MB')
+  const extensions={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/avif':'avif'}
+  if(!extensions[file?.type]||file.size>8*1024*1024)throw new Error('請使用 JPG、PNG、WebP 或 AVIF，圖片不得超過 8 MB')
   const path=`articles/${crypto.randomUUID()}.${extensions[file.type]}`
   const {error}=await db.storage.from('website-images').upload(path,file,{contentType:file.type,upsert:false})
   if(error)throw new Error(`圖片上傳失敗：${error.message}`)
@@ -44,6 +45,37 @@ document.querySelector('#refresh-story-preview').addEventListener('click',async(
 
 function show(text){message.textContent=text}
 function field(name){return editor.elements.namedItem(name)}
+const coverFile=document.querySelector('#cover-file')
+const coverStatus=document.querySelector('#cover-upload-status')
+const coverPreview=document.querySelector('#cover-preview')
+function updateCoverPreview(){
+  const url=field('image_url').value.trim()
+  coverPreview.hidden=!url
+  if(url)coverPreview.src=url
+  else coverPreview.removeAttribute('src')
+}
+field('image_url').addEventListener('input',updateCoverPreview)
+coverFile.addEventListener('change',async()=>{
+  const file=coverFile.files?.[0]
+  if(!file||!selected)return
+  const postId=selected.post_id
+  coverUploading=true
+  coverFile.disabled=true
+  coverStatus.textContent='正在上傳封面圖片…'
+  try{
+    const url=await uploadArticleImage(file)
+    if(selected?.post_id!==postId)return
+    field('image_url').value=url
+    updateCoverPreview()
+    coverStatus.textContent='圖片已上傳，請儲存草稿或發布文章以套用封面'
+  }catch(error){
+    if(selected?.post_id===postId)coverStatus.textContent=error.message
+  }finally{
+    coverFile.value=''
+    coverFile.disabled=false
+    coverUploading=false
+  }
+})
 
 async function load(){
   const {data:session}=await db.auth.getSession()
@@ -115,6 +147,8 @@ function openDraft(draft){
   field('title').value=draft.title||''
   loadEditorBody(draft.body||'')
   field('image_url').value=draft.image_url||''
+  coverStatus.textContent='可從電腦上傳，或貼上圖片網址'
+  updateCoverPreview()
   field('category').value=draft.category||''
   field('tags').value=(draft.tags||[]).join(', ')
   field('featured').checked=publications.get(draft.post_id)?.featured||false
@@ -125,6 +159,7 @@ function openDraft(draft){
 }
 
 async function values(){
+  if(coverUploading){show('請等封面圖片上傳完成');return null}
   if(!editor.reportValidity())return null
   let body
   try{body=await collectEditorBody()}catch(error){show(`內文讀取失敗：${error.message}`);return null}
